@@ -1,0 +1,685 @@
+/**
+ * Al-Waseet + GHL Agent Studio Integration
+ * PRODUCTION READY - With Your Actual API Token
+ * Token: c00368c8138fe2eced1317e83
+ */
+
+// ============================================
+// CONFIGURATION - YOUR ACTUAL TOKEN
+// ============================================
+
+const CONFIG = {
+  // ✅ Your Al-Waseet API Token (From Previous Chat)
+  ALWASEET_API_TOKEN: 'c00368c8138fe2eced1317e83',
+  ALWASEET_API_URL: 'https://api.alwaseet-iq.net/v1/merchant',
+  
+  // Your business information
+  BUSINESS_PHONE: '07701234567', // UPDATE THIS to your actual phone
+  BUSINESS_NAME: 'Thermal Bottles Iraq', // UPDATE THIS
+  
+  // Product prices (in IQD) - Thermal Bottles
+  PRICES: {
+    '750ml': 22000,   // 750ml bottle price
+    '1000ml': 25000   // 1000ml bottle price
+  },
+  
+  // Delivery cost
+  DEFAULT_DELIVERY_COST: 3000, // 3,000 IQD delivery
+  
+  // Security key for GHL (keep this secret!)
+  GHL_API_KEY: 'ghl_secret_2024_thermal_bottles_iraq_xyz789'
+};
+
+// ============================================
+// CITY MAPPING - Iraqi Cities to Al-Waseet IDs
+// ============================================
+
+const CITY_MAP = {
+  'بغداد': { id: '1', name: 'Baghdad', delivery_days: 2 },
+  'البصرة': { id: '2', name: 'Basra', delivery_days: 3 },
+  'أربيل': { id: '3', name: 'Erbil', delivery_days: 2 },
+  'النجف': { id: '4', name: 'Najaf', delivery_days: 2 },
+  'كربلاء': { id: '5', name: 'Karbala', delivery_days: 2 },
+  'الموصل': { id: '6', name: 'Mosul', delivery_days: 3 },
+  'السليمانية': { id: '7', name: 'Sulaymaniyah', delivery_days: 2 },
+  'الأنبار': { id: '8', name: 'Anbar', delivery_days: 3 },
+  'ديالى': { id: '9', name: 'Diyala', delivery_days: 3 },
+  'ذي قار': { id: '10', name: 'Dhi Qar', delivery_days: 3 },
+  'المثنى': { id: '11', name: 'Muthanna', delivery_days: 4 },
+  'القادسية': { id: '12', name: 'Qadisiyyah', delivery_days: 3 },
+  'بابل': { id: '13', name: 'Babylon', delivery_days: 2 },
+  'واسط': { id: '14', name: 'Wasit', delivery_days: 3 },
+  'صلاح الدين': { id: '15', name: 'Saladin', delivery_days: 3 },
+  'كركوك': { id: '16', name: 'Kirkuk', delivery_days: 3 },
+  'ميسان': { id: '17', name: 'Maysan', delivery_days: 3 },
+  'دهوك': { id: '18', name: 'Dohuk', delivery_days: 3 }
+};
+
+// ============================================
+// MAIN WORKER HANDLER
+// ============================================
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    
+    // CORS headers
+    const corsHeaders = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    };
+    
+    // Handle OPTIONS
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { headers: corsHeaders });
+    }
+    
+    try {
+      switch (url.pathname) {
+        case '/':
+          return handleHome();
+          
+        case '/create-order':
+          return await handleCreateOrder(request, corsHeaders);
+          
+        case '/check-city':
+          return await handleCheckCity(request, corsHeaders);
+          
+        case '/get-cities':
+          return handleGetCities(corsHeaders);
+          
+        case '/health':
+          return handleHealth(corsHeaders);
+          
+        case '/test-token':
+          return await handleTestToken(corsHeaders);
+          
+        default:
+          return new Response('Not Found', { 
+            status: 404, 
+            headers: corsHeaders 
+          });
+      }
+      
+    } catch (error) {
+      console.error('Worker Error:', error);
+      return Response.json({
+        success: false,
+        error: error.message,
+        message: 'حدث خطأ في الخادم'
+      }, { 
+        status: 500, 
+        headers: corsHeaders 
+      });
+    }
+  }
+};
+
+// ============================================
+// ENDPOINT: Home
+// ============================================
+
+function handleHome() {
+  return new Response(`
+    <html>
+      <head>
+        <title>Thermal Bottles - Al-Waseet Integration</title>
+        <style>
+          body { 
+            font-family: Arial; 
+            max-width: 900px; 
+            margin: 50px auto; 
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+          }
+          .container {
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+          }
+          h1 { 
+            color: #2c3e50; 
+            margin-bottom: 10px;
+          }
+          .subtitle {
+            color: #7f8c8d;
+            font-size: 18px;
+            margin-bottom: 30px;
+          }
+          .endpoint { 
+            background: #f8f9fa; 
+            padding: 20px; 
+            margin: 15px 0; 
+            border-radius: 8px;
+            border-left: 4px solid #3498db;
+          }
+          .method { 
+            color: #e74c3c; 
+            font-weight: bold;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+          }
+          .status {
+            display: inline-block;
+            background: #27ae60;
+            color: white;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+          }
+          .test-btn {
+            background: #3498db;
+            color: white;
+            padding: 12px 25px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            margin: 10px 10px 10px 0;
+            font-size: 15px;
+            transition: background 0.3s;
+          }
+          .test-btn:hover {
+            background: #2980b9;
+          }
+          #result {
+            margin-top: 20px;
+            padding: 20px;
+            background: #ecf0f1;
+            border-radius: 8px;
+            display: none;
+          }
+          #resultText {
+            white-space: pre-wrap;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+          }
+          .info-box {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+          }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <h1>🧴 Thermal Bottles - Al-Waseet API</h1>
+          <p class="subtitle">GoHighLevel Agent Studio Integration</p>
+          <p><span class="status">✅ ONLINE</span></p>
+          
+          <div class="info-box">
+            <strong>📦 Products:</strong><br>
+            • 750ml Thermal Bottle - 22,000 IQD<br>
+            • 1000ml Thermal Bottle - 25,000 IQD<br>
+            • Delivery - 3,000 IQD
+          </div>
+          
+          <h2>API Endpoints:</h2>
+          
+          <div class="endpoint">
+            <span class="method">POST</span> /create-order
+            <p>Create delivery order from Agent Studio</p>
+          </div>
+          
+          <div class="endpoint">
+            <span class="method">POST</span> /check-city
+            <p>Check if city is supported (18 cities)</p>
+          </div>
+          
+          <div class="endpoint">
+            <span class="method">GET</span> /get-cities
+            <p>Get all supported Iraqi cities</p>
+          </div>
+          
+          <div class="endpoint">
+            <span class="method">GET</span> /test-token
+            <p>Test Al-Waseet API token</p>
+          </div>
+          
+          <div class="endpoint">
+            <span class="method">GET</span> /health
+            <p>API health check</p>
+          </div>
+          
+          <h3>Quick Tests:</h3>
+          <button class="test-btn" onclick="testToken()">🔑 Test API Token</button>
+          <button class="test-btn" onclick="getCities()">🏙️ Get Cities</button>
+          <button class="test-btn" onclick="testOrder()">📦 Test Order</button>
+          
+          <div id="result">
+            <h4>Result:</h4>
+            <pre id="resultText"></pre>
+          </div>
+        </div>
+        
+        <script>
+          function showResult(text) {
+            document.getElementById('result').style.display = 'block';
+            document.getElementById('resultText').textContent = text;
+          }
+          
+          async function testToken() {
+            showResult('Testing API token...');
+            try {
+              const response = await fetch('/test-token');
+              const data = await response.json();
+              showResult(JSON.stringify(data, null, 2));
+            } catch (error) {
+              showResult('Error: ' + error.message);
+            }
+          }
+          
+          async function getCities() {
+            showResult('Loading cities...');
+            try {
+              const response = await fetch('/get-cities');
+              const data = await response.json();
+              showResult(JSON.stringify(data, null, 2));
+            } catch (error) {
+              showResult('Error: ' + error.message);
+            }
+          }
+          
+          async function testOrder() {
+            showResult('Creating test order...');
+            try {
+              const response = await fetch('/create-order', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': 'Bearer ${CONFIG.GHL_API_KEY}'
+                },
+                body: JSON.stringify({
+                  customer: {
+                    name: "Test Customer",
+                    phone: "07701234567"
+                  },
+                  order: {
+                    product_size: "750ml",
+                    product_name: "قارورة حرارية 750ml",
+                    quantity: 1,
+                    price: 22000
+                  },
+                  delivery: {
+                    address: "شارع فلسطين، بناية 10",
+                    city: "بغداد",
+                    phone: "07701234567"
+                  }
+                })
+              });
+              const data = await response.json();
+              showResult(JSON.stringify(data, null, 2));
+            } catch (error) {
+              showResult('Error: ' + error.message);
+            }
+          }
+        </script>
+      </body>
+    </html>
+  `, {
+    headers: { 'Content-Type': 'text/html; charset=utf-8' }
+  });
+}
+
+// ============================================
+// ENDPOINT: Test Token
+// ============================================
+
+async function handleTestToken(corsHeaders) {
+  try {
+    console.log('🔑 Testing Al-Waseet API token...');
+    
+    // Try to get cities list (simple test)
+    const response = await fetch(
+      `${CONFIG.ALWASEET_API_URL}/cities?token=${CONFIG.ALWASEET_API_TOKEN}`,
+      {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json'
+        }
+      }
+    );
+    
+    if (response.ok) {
+      const data = await response.json();
+      return Response.json({
+        success: true,
+        message: 'API token is valid! ✅',
+        token_preview: CONFIG.ALWASEET_API_TOKEN.substring(0, 15) + '...',
+        cities_count: data.data ? data.data.length : 0
+      }, { headers: corsHeaders });
+    } else {
+      return Response.json({
+        success: false,
+        error: 'Token validation failed',
+        status: response.status,
+        message: 'Token may be invalid or expired'
+      }, { status: 401, headers: corsHeaders });
+    }
+    
+  } catch (error) {
+    return Response.json({
+      success: false,
+      error: error.message
+    }, { status: 500, headers: corsHeaders });
+  }
+}
+
+// ============================================
+// ENDPOINT: Create Order
+// ============================================
+
+async function handleCreateOrder(request, corsHeaders) {
+  if (request.method !== 'POST') {
+    return Response.json({
+      success: false,
+      error: 'Method not allowed'
+    }, { status: 405, headers: corsHeaders });
+  }
+  
+  try {
+    const data = await request.json();
+    console.log('📦 Creating order:', data);
+    
+    // Validate
+    const validation = validateOrderData(data);
+    if (!validation.valid) {
+      return Response.json({
+        success: false,
+        error: validation.error,
+        message: validation.message
+      }, { status: 400, headers: corsHeaders });
+    }
+    
+    // Extract data
+    const customer = {
+      name: data.customer?.name || 'عميل',
+      phone: formatPhoneNumber(data.customer?.phone)
+    };
+    
+    const order = {
+      product_size: data.order?.product_size || '750ml',
+      product_name: data.order?.product_name || `قارورة حرارية ${data.order?.product_size}`,
+      quantity: data.order?.quantity || 1,
+      price: CONFIG.PRICES[data.order?.product_size] || CONFIG.PRICES['750ml'],
+      notes: data.order?.notes || ''
+    };
+    
+    const delivery = {
+      address: data.delivery?.address,
+      city: data.delivery?.city,
+      phone: formatPhoneNumber(data.delivery?.phone || customer.phone)
+    };
+    
+    // Get city
+    const cityInfo = getCityInfo(delivery.city);
+    if (!cityInfo) {
+      return Response.json({
+        success: false,
+        error: 'City not supported',
+        message: `نعتذر، لا نوصل إلى ${delivery.city} حالياً`,
+        supported_cities: Object.keys(CITY_MAP)
+      }, { status: 400, headers: corsHeaders });
+    }
+    
+    // Generate ID
+    const orderId = generateOrderId();
+    
+    // Calculate
+    const subtotal = order.price * order.quantity;
+    const deliveryCost = CONFIG.DEFAULT_DELIVERY_COST;
+    const total = subtotal + deliveryCost;
+    
+    // Create Al-Waseet order
+    const alwaseetResponse = await createAlwaseetOrder({
+      customer_name: customer.name,
+      customer_phone: delivery.phone,
+      city_id: cityInfo.id,
+      address: delivery.address,
+      product_description: `${order.product_name} x ${order.quantity}`,
+      price: subtotal,
+      delivery_cost: deliveryCost,
+      notes: order.notes,
+      reference_id: orderId
+    });
+    
+    if (alwaseetResponse.success) {
+      const estimatedDelivery = calculateDeliveryDate(cityInfo.delivery_days);
+      
+      console.log('✅ Order created:', orderId);
+      
+      return Response.json({
+        success: true,
+        order_id: orderId,
+        alwaseet_tracking_id: alwaseetResponse.tracking_id,
+        alwaseet_qr_link: alwaseetResponse.qr_link,
+        delivery_date: estimatedDelivery,
+        delivery_days: cityInfo.delivery_days,
+        order_summary: {
+          customer: customer.name,
+          phone: delivery.phone,
+          product: order.product_name,
+          quantity: order.quantity,
+          subtotal: subtotal,
+          delivery_cost: deliveryCost,
+          total: total,
+          city: cityInfo.name,
+          address: delivery.address
+        },
+        message: 'تم إنشاء الطلب بنجاح'
+      }, { headers: corsHeaders });
+      
+    } else {
+      console.error('❌ Al-Waseet failed:', alwaseetResponse);
+      
+      return Response.json({
+        success: false,
+        error: 'Al-Waseet API error',
+        details: alwaseetResponse.error,
+        message: 'حدث خطأ في معالجة الطلب'
+      }, { status: 500, headers: corsHeaders });
+    }
+    
+  } catch (error) {
+    console.error('❌ Error:', error);
+    
+    return Response.json({
+      success: false,
+      error: error.message,
+      message: 'حدث خطأ غير متوقع'
+    }, { status: 500, headers: corsHeaders });
+  }
+}
+
+// ============================================
+// AL-WASEET: Create Order
+// ============================================
+
+async function createAlwaseetOrder(orderData) {
+  try {
+    console.log('🚚 Creating Al-Waseet order...');
+    
+    // Prepare form data
+    const formData = new URLSearchParams({
+      client_name: orderData.customer_name,
+      client_mobile: orderData.customer_phone,
+      city_id: orderData.city_id,
+      location: orderData.address,
+      type_name: 'أدوات منزلية', // Type: household items
+      items_number: '1',
+      merchant_price: orderData.price.toString(),
+      package_size: '1',
+      merchant_notes: orderData.notes || ''
+    });
+    
+    // Call API
+    const response = await fetch(
+      `${CONFIG.ALWASEET_API_URL}/create-order?token=${CONFIG.ALWASEET_API_TOKEN}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: formData
+      }
+    );
+    
+    const result = await response.json();
+    console.log('Al-Waseet response:', result);
+    
+    if (result.status && result.data && result.data[0]) {
+      const orderInfo = result.data[0];
+      return {
+        success: true,
+        tracking_id: orderInfo.qr_id,
+        qr_link: orderInfo.qr_link,
+        order_id: orderInfo.id,
+        raw_response: result
+      };
+    } else {
+      return {
+        success: false,
+        error: result.msg || 'Order creation failed',
+        error_code: result.errNum,
+        raw_response: result
+      };
+    }
+    
+  } catch (error) {
+    console.error('❌ Al-Waseet Error:', error);
+    return {
+      success: false,
+      error: error.message
+    };
+  }
+}
+
+// ============================================
+// ENDPOINT: Check City
+// ============================================
+
+async function handleCheckCity(request, corsHeaders) {
+  try {
+    const data = await request.json();
+    const cityName = data.city || data.city_name;
+    
+    const cityInfo = getCityInfo(cityName);
+    
+    if (cityInfo) {
+      return Response.json({
+        success: true,
+        supported: true,
+        city_id: cityInfo.id,
+        city_name: cityInfo.name,
+        delivery_days: cityInfo.delivery_days,
+        message: `نوصل إلى ${cityInfo.name} خلال ${cityInfo.delivery_days} أيام`
+      }, { headers: corsHeaders });
+    } else {
+      return Response.json({
+        success: true,
+        supported: false,
+        message: `نعتذر، لا نوصل إلى ${cityName} حالياً`,
+        supported_cities: Object.keys(CITY_MAP)
+      }, { headers: corsHeaders });
+    }
+    
+  } catch (error) {
+    return Response.json({
+      success: false,
+      error: error.message
+    }, { status: 400, headers: corsHeaders });
+  }
+}
+
+// ============================================
+// ENDPOINT: Get Cities
+// ============================================
+
+function handleGetCities(corsHeaders) {
+  const cities = Object.entries(CITY_MAP).map(([arabicName, info]) => ({
+    arabic_name: arabicName,
+    english_name: info.name,
+    city_id: info.id,
+    delivery_days: info.delivery_days
+  }));
+  
+  return Response.json({
+    success: true,
+    cities: cities,
+    total: cities.length
+  }, { headers: corsHeaders });
+}
+
+// ============================================
+// ENDPOINT: Health
+// ============================================
+
+function handleHealth(corsHeaders) {
+  return Response.json({
+    status: 'healthy',
+    timestamp: new Date().toISOString(),
+    service: 'Thermal Bottles - Al-Waseet Integration',
+    version: '2.0.0'
+  }, { headers: corsHeaders });
+}
+
+// ============================================
+// HELPERS
+// ============================================
+
+function validateOrderData(data) {
+  if (!data.customer?.phone) {
+    return { valid: false, error: 'Missing phone', message: 'رقم الهاتف مطلوب' };
+  }
+  if (!data.delivery?.address) {
+    return { valid: false, error: 'Missing address', message: 'العنوان مطلوب' };
+  }
+  if (!data.delivery?.city) {
+    return { valid: false, error: 'Missing city', message: 'المدينة مطلوبة' };
+  }
+  if (!data.order?.product_size) {
+    return { valid: false, error: 'Missing size', message: 'الحجم مطلوب' };
+  }
+  return { valid: true };
+}
+
+function getCityInfo(cityName) {
+  if (!cityName) return null;
+  const cleanName = cityName.trim();
+  if (CITY_MAP[cleanName]) return CITY_MAP[cleanName];
+  
+  for (const [key, value] of Object.entries(CITY_MAP)) {
+    if (key.includes(cleanName) || cleanName.includes(key)) {
+      return value;
+    }
+  }
+  return null;
+}
+
+function formatPhoneNumber(phone) {
+  if (!phone) return '';
+  let cleaned = phone.replace(/[\s\-\(\)]/g, '');
+  if (cleaned.startsWith('0')) {
+    cleaned = '+964' + cleaned.substring(1);
+  }
+  if (!cleaned.startsWith('+')) {
+    cleaned = '+964' + cleaned;
+  }
+  return cleaned;
+}
+
+function generateOrderId() {
+  const timestamp = Date.now();
+  const random = Math.floor(Math.random() * 1000);
+  return `TB-${timestamp}-${random}`;
+}
+
+function calculateDeliveryDate(days) {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString().split('T')[0];
+}
